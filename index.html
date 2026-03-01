@@ -1,0 +1,985 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>株価かんたん検索（プロトタイプ）</title>
+  <style>
+    :root{
+      --bg:#0b0f17;
+      --text:#e5e7eb;
+      --muted:#94a3b8;
+      --border:#243047;
+      --shadow: 0 8px 30px rgba(0,0,0,.35);
+      --radius:14px;
+      --accent:#60a5fa;
+      --good:#22c55e;
+      --warn:#f59e0b;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Segoe UI", Roboto, Arial, sans-serif;
+      background:
+        radial-gradient(1200px 800px at 15% -10%, rgba(96,165,250,.25), transparent 60%),
+        radial-gradient(900px 600px at 110% 10%, rgba(34,197,94,.18), transparent 55%),
+        var(--bg);
+      color:var(--text);
+    }
+    a{color:inherit; text-decoration:none}
+    .container{max-width:1100px; margin:0 auto; padding:22px 18px 90px;}
+    .topbar{
+      position: sticky; top: 0; z-index: 10;
+      backdrop-filter: blur(10px);
+      background: rgba(11,15,23,.6);
+      border-bottom: 1px solid rgba(36,48,71,.5);
+    }
+    .topbar-inner{
+      max-width:1100px; margin:0 auto; padding:14px 18px;
+      display:flex; align-items:center; justify-content:space-between; gap:12px;
+    }
+    .brand{display:flex; align-items:center; gap:10px; font-weight:800; letter-spacing:.02em;}
+    .brand-badge{
+      width:34px; height:34px; border-radius:10px;
+      background: linear-gradient(135deg, rgba(96,165,250,.9), rgba(34,197,94,.85));
+      box-shadow: var(--shadow);
+    }
+    .brand small{display:block; font-weight:600; color:var(--muted); letter-spacing:0}
+    .btn{
+      border:1px solid var(--border);
+      background: rgba(17,24,39,.75);
+      color:var(--text);
+      padding:10px 12px;
+      border-radius:12px;
+      cursor:pointer;
+      transition:.15s ease;
+      display:inline-flex; align-items:center; justify-content:center; gap:8px;
+      user-select:none;
+    }
+    .btn:hover{transform: translateY(-1px); border-color: rgba(96,165,250,.6)}
+    .btn.primary{
+      background: linear-gradient(135deg, rgba(96,165,250,.95), rgba(59,130,246,.85));
+      border-color: rgba(96,165,250,.65);
+    }
+    .btn.ghost{ background: transparent; }
+    .pill{
+      display:inline-flex; align-items:center; gap:8px;
+      border:1px solid var(--border);
+      background: rgba(15,23,42,.55);
+      padding:8px 10px;
+      border-radius:999px;
+      color:var(--muted);
+      font-size:13px;
+    }
+
+    .grid{display:grid; grid-template-columns: 1.2fr .8fr; gap:16px; align-items:start;}
+    @media (max-width: 920px){ .grid{grid-template-columns: 1fr;} }
+
+    .card{
+      background: linear-gradient(180deg, rgba(17,24,39,.85), rgba(11,18,32,.8));
+      border: 1px solid rgba(36,48,71,.75);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow:hidden;
+    }
+    .card .hd{
+      padding:16px 16px 12px;
+      border-bottom:1px solid rgba(36,48,71,.6);
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+    }
+    .card .bd{padding:16px;}
+    .muted{color:var(--muted)}
+    .h1{font-size:26px; font-weight:850; margin: 8px 0 0;}
+    .h2{font-size:16px; font-weight:800; margin:0;}
+    .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+    .spacer{height:12px}
+    .divider{height:1px; background:rgba(36,48,71,.65); margin:14px 0}
+
+    /* Home */
+    .home-hero{padding:46px 0 26px; text-align:center;}
+    .home-hero h1{margin:0; font-size:32px; letter-spacing:.01em;}
+    .home-hero p{margin:10px 0 0; color:var(--muted)}
+    .search-wrap{margin:18px auto 0; max-width:560px; display:flex; gap:10px;}
+    input[type="text"]{
+      width:100%;
+      border:1px solid rgba(36,48,71,.85);
+      background: rgba(15,23,42,.55);
+      color:var(--text);
+      padding:12px 14px;
+      border-radius:14px;
+      outline:none;
+      font-size:15px;
+    }
+    input[type="text"]:focus{border-color: rgba(96,165,250,.75)}
+    .hint{margin-top:10px; display:flex; justify-content:center; gap:8px; flex-wrap:wrap;}
+
+    /* Detail */
+    .company-title{display:flex; flex-direction:column; gap:4px; min-width:260px;}
+    .price{font-size:22px; font-weight:900; letter-spacing:.01em;}
+    .price small{font-size:12px; font-weight:700; color:var(--muted)}
+    .chg{
+      display:inline-flex; align-items:center; gap:8px;
+      font-weight:800; padding:6px 10px; border-radius:999px;
+      border:1px solid rgba(36,48,71,.8);
+      background: rgba(15,23,42,.55);
+      font-size:14px;
+    }
+    .chg.up{color: rgba(34,197,94,.95); border-color: rgba(34,197,94,.35)}
+    .chg.down{color: rgba(239,68,68,.95); border-color: rgba(239,68,68,.35)}
+
+    .seg{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-start;}
+    .seg button{
+      padding:9px 10px; border-radius:12px;
+      border:1px solid rgba(36,48,71,.85);
+      background: rgba(15,23,42,.45);
+      color:var(--text);
+      cursor:pointer;
+      font-weight:750;
+      font-size:13px;
+      transition:.15s ease;
+    }
+    .seg button.active{background: rgba(96,165,250,.22); border-color: rgba(96,165,250,.75);}
+    .seg button:hover{transform: translateY(-1px)}
+
+    .chart-box{
+      background: rgba(15,23,42,.35);
+      border:1px solid rgba(36,48,71,.65);
+      border-radius:14px;
+      padding:12px;
+    }
+
+    /* Tap cards (KPI + Finance items) */
+    .tap-grid{display:grid; grid-template-columns: repeat(2, 1fr); gap:10px;}
+    @media (max-width: 560px){ .tap-grid{grid-template-columns:1fr} }
+
+    .tap-card{
+      border:1px solid rgba(36,48,71,.7);
+      background: rgba(15,23,42,.4);
+      border-radius:14px;
+      padding:12px;
+      cursor:pointer;
+      transition:.15s ease;
+    }
+    .tap-card:hover{transform: translateY(-1px); border-color: rgba(96,165,250,.55)}
+    .tap-head{display:flex; align-items:center; justify-content:space-between; gap:10px}
+    .tap-title{font-size:13px; font-weight:900}
+    .tap-caret{color:var(--muted); font-weight:900}
+    .tap-value{margin-top:6px; font-size:18px; font-weight:950}
+    .tap-value small{font-size:12px; font-weight:750; color:var(--muted); margin-left:6px}
+    .tap-sub{
+      margin-top:8px;
+      font-size:12px;
+      color: rgba(148,163,184,.95);
+      line-height:1.5;
+    }
+    .tap-desc{
+      margin-top:10px;
+      padding:10px 10px;
+      border-radius:12px;
+      border:1px solid rgba(36,48,71,.6);
+      background: rgba(11,18,32,.7);
+      color: rgba(229,231,235,.92);
+      font-size:13px;
+      line-height:1.7;
+      display:none;
+    }
+    .tap-card.open .tap-desc{display:block}
+
+    /* Similar: all period + axes shown like main chart */
+    .similar-wrap{
+      display:grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap:12px;
+    }
+    @media (max-width: 700px){ .similar-wrap{grid-template-columns: 1fr;} }
+
+    .similar-card{
+      border:1px solid rgba(36,48,71,.7);
+      background: rgba(15,23,42,.4);
+      border-radius:14px;
+      padding:12px;
+    }
+    .similar-card canvas{height:150px !important;}
+    .similar-header{
+      display:flex; justify-content:space-between; align-items:center;
+      margin-top:8px; gap:10px;
+    }
+    .similar-name{font-weight:900; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+    .similar-price{color:var(--muted); font-weight:800; font-size:13px;}
+
+    /* Brokers: purpose cards */
+    .broker-purpose{
+      display:grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap:12px;
+    }
+    @media (max-width: 920px){ .broker-purpose{grid-template-columns: 1fr;} }
+    .purpose-card{
+      border:1px solid rgba(36,48,71,.7);
+      background: rgba(15,23,42,.4);
+      border-radius:14px;
+      padding:14px;
+    }
+    .purpose-tag{
+      display:inline-flex; align-items:center; gap:8px;
+      font-size:12px; font-weight:950;
+      padding:6px 10px; border-radius:999px;
+      border:1px solid rgba(36,48,71,.7);
+      background: rgba(11,18,32,.6);
+      color: var(--muted);
+      margin-bottom:8px;
+    }
+    .purpose-tag.good{border-color: rgba(34,197,94,.35); color: rgba(34,197,94,.9)}
+    .purpose-tag.warn{border-color: rgba(245,158,11,.35); color: rgba(245,158,11,.95)}
+    .purpose-title{font-weight:950; font-size:15px;}
+    .purpose-desc{color:var(--muted); font-weight:650; font-size:13px; margin-top:6px; line-height:1.6;}
+    .purpose-actions{display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;}
+    .btn.small{padding:9px 10px; border-radius:12px; font-size:13px;}
+
+    .ad{
+      height:110px;
+      display:flex; align-items:center; justify-content:center;
+      text-align:center; color:rgba(148,163,184,.9);
+      background:
+        repeating-linear-gradient(
+          45deg,
+          rgba(36,48,71,.35),
+          rgba(36,48,71,.35) 10px,
+          rgba(15,23,42,.4) 10px,
+          rgba(15,23,42,.4) 20px
+        );
+      border:1px dashed rgba(36,48,71,.9);
+      border-radius:14px;
+      font-weight:800;
+    }
+
+    .page{display:none}
+    .page.active{display:block}
+  </style>
+</head>
+
+<body>
+  <div class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#/">
+        <span class="brand-badge" aria-hidden="true"></span>
+        <div>
+          <div>かんたん株価</div>
+          <small>はじめての株でも迷わない</small>
+        </div>
+      </a>
+
+      <div class="row">
+        <span class="pill" id="envPill">Prototype / Mock Data</span>
+        <button class="btn ghost" id="goHomeBtn" title="ホームへ">ホーム</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="container">
+    <!-- HOME -->
+    <section class="page active" id="page-home">
+      <div class="home-hero">
+        <h1>株を買ったことがない人向け<br/>株価をわかりやすく検索</h1>
+        <p>銘柄名 or 証券コードで検索 → 基本指標と業績がすぐ見れる</p>
+
+        <div class="search-wrap">
+          <input id="homeQuery" type="text" placeholder="例：トヨタ / 7203 / ソニー" />
+          <button class="btn primary" id="homeSearchBtn">検索</button>
+        </div>
+
+        <!-- ✅ ここに「ソニーグループ（6758）」などの候補が復活 -->
+        <div class="hint" id="quickHints"></div>
+      </div>
+
+      <div class="card">
+        <div class="hd">
+          <div>
+            <div class="h2">このプロトタイプでできること</div>
+            <div class="muted" style="margin-top:6px;">「検索→銘柄詳細」を体験できます（データは仮）</div>
+          </div>
+          <span class="pill">仕上げ版</span>
+        </div>
+        <div class="bd">
+          <ul class="muted" style="margin:0; padding-left:18px; line-height:1.9;">
+            <li><b>用語の解説が中学生向け</b>（タップで表示）</li>
+            <li><b>類似チャートは全期間表示</b>＋軸あり</li>
+            <li><b>業績もタップで解説</b></li>
+            <li><b>PER/PBR/ROEに業界平均</b>を表示</li>
+            <li><b>PER/PBR/ROEは業界平均と比べて割安/割高も表示</b></li>
+            <li><b>右カラム：総合評価 → 証券口座 → 買い方 → 広告</b></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- DETAIL -->
+    <section class="page" id="page-detail">
+      <div class="grid">
+        <div class="card">
+          <div class="hd">
+            <div class="company-title">
+              <div class="muted" id="siteName">サイト名</div>
+              <div class="h1" id="companyName">銘柄名</div>
+              <div class="muted" id="tickerLine">証券コード: ----</div>
+              <div class="muted" id="sectorLine">業種: —</div>
+            </div>
+
+            <div style="text-align:right">
+              <div class="price" id="priceLine">— <small>円</small></div>
+              <div class="row" style="justify-content:flex-end; margin-top:8px;">
+                <span class="chg" id="chgBadge">—</span>
+                <button class="btn" id="backBtn">← 戻る</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="bd">
+            <div class="row" style="justify-content:space-between; align-items:flex-start; gap:12px;">
+              <div>
+                <div class="muted" style="font-weight:800;">期間</div>
+                <div class="seg" id="rangeSeg">
+                  <button data-range="1d">今日</button>
+                  <button data-range="1m">1ヶ月</button>
+                  <button data-range="6m">6ヶ月</button>
+                  <button data-range="1y">1年</button>
+                  <button data-range="all">全期間</button>
+                </div>
+              </div>
+
+              <div style="flex:1; min-width:260px;">
+                <div class="muted" style="font-weight:800;">チャート</div>
+                <div class="chart-box" style="margin-top:8px;">
+                  <canvas id="priceChart" height="120"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="h2">指標（タップで解説）</div>
+            <div class="muted" style="margin-top:6px;">さらに「同じ業界の平均」と「同業より割安/割高」も一緒に表示します</div>
+            <div class="spacer"></div>
+            <div class="tap-grid" id="kpiGrid"></div>
+
+            <div class="divider"></div>
+
+            <div class="h2">形が似ている銘柄（全期間・軸あり）</div>
+            <div class="muted" style="margin-top:6px;">メインチャートと同じ見え方で比較（モック）</div>
+            <div class="spacer"></div>
+            <div id="similarStocks" class="similar-wrap"></div>
+
+            <div class="divider"></div>
+
+            <div class="h2">業績（タップで解説）</div>
+            <div class="muted" style="margin-top:6px;">会社のお金の流れを「売上 → 利益」で理解できるように</div>
+            <div class="spacer"></div>
+            <div class="tap-grid" id="financeGrid"></div>
+          </div>
+        </div>
+
+        <aside class="card">
+          <div class="hd">
+            <div>
+              <div class="h2">関連</div>
+              <div class="muted" style="margin-top:6px;">初心者向け導線</div>
+            </div>
+            <span class="pill">右カラム</span>
+          </div>
+          <div class="bd">
+
+            <!-- ① 総合評価（証券口座の上） -->
+            <div class="card" style="box-shadow:none; border-radius:14px; margin-bottom:12px; overflow:hidden;">
+              <div class="hd" style="padding:12px 12px 10px;">
+                <div>
+                  <div class="h2">総合評価（割安/割高）</div>
+                  <div class="muted" style="margin-top:6px;">PER/PBR/ROEを業界平均と比較した目安</div>
+                </div>
+              </div>
+              <div class="bd" style="padding:12px;">
+                <div id="valuationSummary"
+                     style="padding:10px 10px; border-radius:12px; border:1px solid rgba(36,48,71,.6); background: rgba(11,18,32,.7); color: rgba(229,231,235,.92); font-size:13px; line-height:1.7;">
+                  —
+                </div>
+              </div>
+            </div>
+
+            <!-- ② 証券口座（目的別おすすめ） -->
+            <div class="h2">証券口座（目的別おすすめ）</div>
+            <div class="muted" style="margin-top:6px;">「あなたはどれ？」で迷いを減らす</div>
+            <div class="spacer"></div>
+            <div class="broker-purpose" id="brokerPurpose"></div>
+
+            <div class="divider"></div>
+
+            <!-- ③ 買い方の流れ（証券口座の下） -->
+            <div class="h2">買い方の流れ（仮）</div>
+            <ol class="muted" style="line-height:1.9; padding-left:18px; margin:10px 0 0;">
+              <li>証券口座を作る</li>
+              <li>入金する</li>
+              <li>銘柄を探す</li>
+              <li>注文（成行/指値）する</li>
+            </ol>
+
+            <div class="spacer"></div>
+            <button class="btn primary" style="width:100%;">買い方ガイド（ダミー）</button>
+
+            <div class="divider"></div>
+
+            <!-- ④ 広告枠（買い方の流れの下） -->
+            <div class="ad">
+              広告枠（WFの「広告」）<br/>
+              <span style="font-weight:700; opacity:.9;">ここにバナー/PRが入る想定</span>
+            </div>
+
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <script>
+    /**********************
+     * Helpers
+     **********************/
+    function clamp(v,a,b){ return Math.max(a, Math.min(b,v)); }
+    function genSeries(n, min, max, intraday=false){
+      const out = [];
+      let v = (min + max) / 2;
+      for(let i=0;i<n;i++){
+        const noise = (Math.random() - 0.5) * (max-min) * (intraday ? 0.04 : 0.06);
+        v = clamp(v + noise, min, max);
+        out.push(Math.round(v));
+      }
+      return out;
+    }
+    function formatJPY(n){ return Number(n).toLocaleString("ja-JP"); }
+    function normalize(s){ return (s||"").trim().toLowerCase(); }
+    function escapeHTML(s){
+      return String(s).replace(/[&<>"']/g, (c)=>({
+        "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+      }[c]));
+    }
+
+    /**********************
+     * Explanations
+     **********************/
+    const KPI_DESC = {
+      "PER": "かんたんに言うと『人気の値段かどうか』を見る数字。会社が1年でかせぐ利益に対して、株の値段が高いか安いかをざっくり見られるよ。数字が小さいほど“安めかも”と言われる（業種で目安は違う）。",
+      "PBR": "かんたんに言うと『会社の持ち物（資産）に対して高いか』。会社が持っているお金や物の合計（ざっくり）と比べて、株の値段が高い/安いを見られる。1倍より下だと“安めかも”と言われることがある。",
+      "ROE": "かんたんに言うと『会社がどれだけ上手にもうけてるか』。会社が持っている元手（自己資本）で、どれくらい利益を出したかの点数みたいなもの。高いほど“効率よく稼いでる”と言われる。",
+      "配当利回り": "かんたんに言うと『持ってるだけでもらえるおこづかい率』。株を持ってると配当が出ることがあって、その配当が株価の何％くらいか。2%なら、100万円分で年2万円くらいのイメージ。"
+    };
+
+    const FIN_DESC = {
+      "売上高": "お店の『売れた合計金額』みたいなもの。まだ利益じゃなくて、まずは“どれだけ売れたか”。",
+      "営業利益": "本業で『どれだけもうかったか』。売上から、材料費や人件費など“いつもの経費”を引いた残り。",
+      "経常利益": "営業利益に、利息など『本業以外の出入り』も足し引きしたもの。会社の“ふだんの実力”をもう少し広く見た数字。",
+      "純利益": "最後に残った『最終的なもうけ』。税金など全部引いたあとに残る、会社のゴールの利益。"
+    };
+
+    /**********************
+     * Industry averages (prototype values)
+     **********************/
+    const SECTOR_AVG = {
+      "電気機器": { PER: 30.63, PBR: 3.03, ROE: 9.89 },
+      "輸送用機器": { PER: 13.94, PBR: 1.17, ROE: 8.41 }
+    };
+
+    function sectorAvgLine(sector, metric){
+      const sec = SECTOR_AVG[sector];
+      if(!sec || sec[metric] == null) return "";
+      const unit = (metric === "ROE") ? "%" : "";
+      return `業界平均（${sector}）：${sec[metric]}${unit}`;
+    }
+
+    function compareToSectorAvg(company, metric, val){
+      const sec = SECTOR_AVG[company.sector];
+      if(!sec || sec[metric] == null || val == null) return "";
+      const avg = sec[metric];
+
+      if(metric === "ROE"){
+        if(val > avg) return `同業平均より高い → 同業より「稼ぐ力」が強い`;
+        if(val < avg) return `同業平均より低い → 同業より「稼ぐ力」は弱め`;
+        return `同業平均と同じくらい`;
+      }
+
+      if(val < avg) return `同業平均より低い → 同業より「割安寄り」`;
+      if(val > avg) return `同業平均より高い → 同業より「割高寄り」`;
+      return `同業平均と同じくらい`;
+    }
+
+    function overallValuation(company){
+      const sec = SECTOR_AVG[company.sector];
+      const k = company.kpis || {};
+      if(!sec) return { label:"評価不可", detail:"この業種の平均データがまだ入っていません。" };
+
+      let good = 0;
+      const notes = [];
+
+      if(k.PER != null && sec.PER != null){
+        const ok = k.PER < sec.PER;
+        if(ok) good++;
+        notes.push(`PER：${k.PER}（平均${sec.PER}）→ ${ok ? "割安寄り" : "割高寄り"}`);
+      }
+      if(k.PBR != null && sec.PBR != null){
+        const ok = k.PBR < sec.PBR;
+        if(ok) good++;
+        notes.push(`PBR：${k.PBR}（平均${sec.PBR}）→ ${ok ? "割安寄り" : "割高寄り"}`);
+      }
+      if(k.ROE != null && sec.ROE != null){
+        const ok = k.ROE > sec.ROE;
+        if(ok) good++;
+        notes.push(`ROE：${k.ROE}%（平均${sec.ROE}%）→ ${ok ? "稼ぐ力が強い" : "稼ぐ力は弱め"}`);
+      }
+
+      const label = (good >= 2)
+        ? "結論：割安株（同業平均より割安寄り）"
+        : "結論：割高株（同業平均より割高寄り）";
+
+      const detail =
+        `判定ルール：PER/PBRは「低いほど割安寄り」、ROEは「高いほど良い」\n` +
+        `3つのうち2つ以上が良い方向なら「割安寄り」\n\n` +
+        `・${notes.join("\n・")}`;
+
+      return { label, detail };
+    }
+
+    function growthOutlook(company){
+      const o = company.outlook;
+      if(!o){
+        return {
+          headline: "成長見立て：情報なし（モック未設定）",
+          body: "この銘柄の「伸びそうかどうか」の理由データがまだ入っていません。"
+        };
+      }
+      const reasons = (o.reasons || []).map(r => `・${r}`).join("\n");
+      return {
+        headline: `成長見立て：${o.judgement}`,
+        body: `${o.summary}\n\n${reasons}`
+      };
+    }
+
+    /**********************
+     * Mock Data
+     **********************/
+    const mockData = {
+      siteName: "サイト名",
+      companies: [
+        {
+          ticker: "7203",
+          name: "トヨタ自動車",
+          sector: "輸送用機器",
+          price: 3120,
+          change: +35,
+          changePct: +1.13,
+          kpis: { PER: 10.8, PBR: 1.2, ROE: 11.4, "配当利回り": 2.3 },
+          outlook: {
+            judgement: "伸びていきそう（中〜長期）",
+            summary: "世界販売・ハイブリッド・電動化など複数の柱があり、環境の変化に合わせて稼ぎ方を変えられるタイプ。",
+            reasons: [
+              "ガソリン/ハイブリッド/EVなど、1つに賭けすぎず需要に合わせやすい",
+              "規模が大きく、部品調達や開発に強みが出やすい",
+              "世界景気の影響は受けるが、ブランド力と販売網がある"
+            ]
+          },
+          similar: [
+            { ticker: "8411", name: "みらい銀行", price: 850, allSeries: genSeries(140, 500, 950) },
+            { ticker: "1812", name: "日本建設", price: 1200, allSeries: genSeries(140, 700, 1350) }
+          ],
+          finance: [
+            { key:"売上高", latestYear: "2026", latest: "45.2兆円", prevYear: "2025", prev: "43.1兆円" },
+            { key:"営業利益", latestYear: "2026", latest: "4.9兆円", prevYear: "2025", prev: "4.1兆円" },
+            { key:"経常利益", latestYear: "2026", latest: "5.2兆円", prevYear: "2025", prev: "4.4兆円" },
+            { key:"純利益", latestYear: "2026", latest: "3.8兆円", prevYear: "2025", prev: "3.4兆円" }
+          ],
+          series: {
+            "1d": genSeries(24, 3050, 3200, true),
+            "1m": genSeries(22, 2800, 3300),
+            "6m": genSeries(26, 2500, 3400),
+            "1y": genSeries(52, 2300, 3500),
+            "all": genSeries(140, 1200, 3600)
+          }
+        },
+        {
+          ticker: "6758",
+          name: "ソニーグループ",
+          sector: "電気機器",
+          price: 14250,
+          change: -120,
+          changePct: -0.84,
+          kpis: { PER: 16.2, PBR: 2.1, ROE: 13.8, "配当利回り": 0.6 },
+          outlook: {
+            judgement: "伸びていきそう（ただし波は出やすい）",
+            summary: "ゲーム/映画・音楽/イメージセンサーなど収益源が複数あり、当たると大きい一方でヒットや市況で波が出やすい。",
+            reasons: [
+              "ゲーム・エンタメ・半導体部品など、収益の柱が複数ある",
+              "イメージセンサーなど強い分野があり、スマホ以外にも用途が広がる可能性",
+              "ヒット作品や市況（需要/景気）で業績の波が出やすい点は注意"
+            ]
+          },
+          similar: [
+            { ticker: "9433", name: "日本通信", price: 980, allSeries: genSeries(140, 600, 1100) },
+            { ticker: "6861", name: "未来テック", price: 1540, allSeries: genSeries(140, 900, 1750) }
+          ],
+          finance: [
+            { key:"売上高", latestYear: "2026", latest: "13.2兆円", prevYear: "2025", prev: "12.1兆円" },
+            { key:"営業利益", latestYear: "2026", latest: "1.5兆円", prevYear: "2025", prev: "1.2兆円" },
+            { key:"経常利益", latestYear: "2026", latest: "1.6兆円", prevYear: "2025", prev: "1.3兆円" },
+            { key:"純利益", latestYear: "2026", latest: "1.1兆円", prevYear: "2025", prev: "0.9兆円" }
+          ],
+          series: {
+            "1d": genSeries(24, 14100, 14580, true),
+            "1m": genSeries(22, 13500, 15000),
+            "6m": genSeries(26, 12000, 16000),
+            "1y": genSeries(52, 11000, 17000),
+            "all": genSeries(140, 6000, 18000)
+          }
+        }
+      ]
+    };
+
+    /**********************
+     * Router / State
+     **********************/
+    const pages = {
+      home: document.getElementById("page-home"),
+      detail: document.getElementById("page-detail"),
+    };
+    function showPage(name){
+      Object.values(pages).forEach(p => p.classList.remove("active"));
+      pages[name].classList.add("active");
+      window.scrollTo({top:0, behavior:"instant"});
+    }
+
+    const quickHints = document.getElementById("quickHints");
+    const homeQuery = document.getElementById("homeQuery");
+    const homeSearchBtn = document.getElementById("homeSearchBtn");
+    const goHomeBtn = document.getElementById("goHomeBtn");
+    const backBtn = document.getElementById("backBtn");
+
+    const siteNameEl = document.getElementById("siteName");
+    const companyNameEl = document.getElementById("companyName");
+    const tickerLineEl = document.getElementById("tickerLine");
+    const sectorLineEl = document.getElementById("sectorLine");
+    const priceLineEl = document.getElementById("priceLine");
+    const chgBadgeEl = document.getElementById("chgBadge");
+
+    const rangeSeg = document.getElementById("rangeSeg");
+    const kpiGrid = document.getElementById("kpiGrid");
+    const financeGrid = document.getElementById("financeGrid");
+    const similarWrap = document.getElementById("similarStocks");
+    const brokerPurpose = document.getElementById("brokerPurpose");
+
+    let currentCompany = null;
+    let currentRange = "1m";
+    let mainChart = null;
+    const similarCharts = [];
+
+    function findCompany(q){
+      const nq = normalize(q);
+      if(!nq) return null;
+      return mockData.companies.find(c =>
+        normalize(c.ticker) === nq || normalize(c.name).includes(nq)
+      ) || null;
+    }
+
+    function goDetail(company){
+      currentCompany = company;
+      currentRange = "1m";
+      renderDetail();
+      location.hash = "#/detail/" + company.ticker;
+      showPage("detail");
+    }
+
+    function renderHints(){
+      quickHints.innerHTML = "";
+      mockData.companies.forEach(c=>{
+        const b = document.createElement("button");
+        b.className = "btn";
+        b.textContent = `${c.name}（${c.ticker}）`;
+        b.onclick = ()=> goDetail(c);
+        quickHints.appendChild(b);
+      });
+    }
+
+    function labelsForRange(range, n){
+      if(range==="1d") return Array.from({length:n}, (_,i)=> `${i}:00`);
+      if(range==="1m") return Array.from({length:n}, (_,i)=> `${i+1}日`);
+      if(range==="6m") return Array.from({length:n}, (_,i)=> `${i+1}週`);
+      if(range==="1y") return Array.from({length:n}, (_,i)=> `${i+1}週`);
+      return Array.from({length:n}, (_,i)=> `${i+1}`);
+    }
+
+    function renderMainChart(){
+      const c = currentCompany;
+      const series = c.series[currentRange];
+      const labels = labelsForRange(currentRange, series.length);
+      const ctx = document.getElementById("priceChart");
+
+      if(mainChart) mainChart.destroy();
+      mainChart = new Chart(ctx, {
+        type: "line",
+        data: { labels, datasets: [{ data: series, borderWidth: 2, pointRadius: 0, tension: 0.3, fill: true }] },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend:{display:false},
+            tooltip:{ callbacks:{ label:(ctx)=> ` ${formatJPY(ctx.parsed.y)} 円` } }
+          },
+          scales:{
+            x:{ grid:{display:false}, ticks:{maxTicksLimit:6}},
+            y:{ grid:{color:"rgba(36,48,71,.45)"}, ticks:{callback:(v)=>formatJPY(v)}}
+          }
+        }
+      });
+    }
+
+    function makeTapCard({title, valueHtml, subHtml, descHtml}){
+      const div = document.createElement("div");
+      div.className = "tap-card";
+      div.innerHTML = `
+        <div class="tap-head">
+          <div class="tap-title">${title}</div>
+          <div class="tap-caret">▼</div>
+        </div>
+        <div class="tap-value">${valueHtml}</div>
+        ${subHtml ? `<div class="tap-sub">${subHtml}</div>` : ``}
+        <div class="tap-desc">${descHtml}</div>
+      `;
+      div.onclick = ()=>{
+        div.classList.toggle("open");
+        div.querySelector(".tap-caret").textContent = div.classList.contains("open") ? "▲" : "▼";
+      };
+      return div;
+    }
+
+    function renderKpis(){
+      const c = currentCompany;
+      kpiGrid.innerHTML = "";
+
+      Object.entries(c.kpis).forEach(([k,v])=>{
+        const suffix = (k==="配当利回り") ? "%" : "";
+        const valueHtml = `${v === 0 ? "—" : v}<small>${suffix}</small>`;
+        const descHtml = KPI_DESC[k] || "（解説準備中）";
+
+        let subHtml = "";
+        if(["PER","PBR","ROE"].includes(k)){
+          const line1 = sectorAvgLine(c.sector, k);
+          const line2 = compareToSectorAvg(c, k, v);
+          subHtml = [line1, line2].filter(Boolean).join("<br/>");
+        }
+
+        kpiGrid.appendChild(makeTapCard({ title:k, valueHtml, subHtml, descHtml }));
+      });
+    }
+
+    function renderFinance(){
+      const c = currentCompany;
+      financeGrid.innerHTML = "";
+
+      c.finance.forEach(row=>{
+        const title = row.key;
+        const valueHtml =
+          `<div style="font-size:14px; font-weight:850; color: var(--muted); margin-bottom:4px;">最新：${row.latestYear}</div>
+           <div>${row.latest}</div>
+           <div style="height:8px"></div>
+           <div style="font-size:14px; font-weight:850; color: var(--muted); margin-bottom:4px;">1年前：${row.prevYear}</div>
+           <div>${row.prev}</div>`;
+        const descHtml = FIN_DESC[row.key] || "（解説準備中）";
+        financeGrid.appendChild(makeTapCard({ title, valueHtml, subHtml:"", descHtml }));
+      });
+    }
+
+    function renderSimilarStocks(){
+      const c = currentCompany;
+
+      while(similarCharts.length){
+        try { similarCharts.pop().destroy(); } catch(e) {}
+      }
+      similarWrap.innerHTML = "";
+
+      (c.similar || []).forEach(s=>{
+        const card = document.createElement("div");
+        card.className = "similar-card";
+        card.innerHTML = `
+          <canvas height="150"></canvas>
+          <div class="similar-header">
+            <div class="similar-name">${s.name} <span class="muted" style="font-weight:700;">(${s.ticker})</span></div>
+            <div class="similar-price">${formatJPY(s.price)}円</div>
+          </div>
+        `;
+        similarWrap.appendChild(card);
+
+        const ctx = card.querySelector("canvas");
+        const data = s.allSeries;
+        const labels = labelsForRange("all", data.length);
+
+        const ch = new Chart(ctx, {
+          type:"line",
+          data:{ labels, datasets:[{ data, borderWidth:2, pointRadius:0, tension:0.3, fill:true }] },
+          options:{
+            responsive:true,
+            maintainAspectRatio:false,
+            plugins:{
+              legend:{display:false},
+              tooltip:{ callbacks:{ label:(ctx)=> ` ${formatJPY(ctx.parsed.y)} 円` } }
+            },
+            scales:{
+              x:{ grid:{display:false}, ticks:{maxTicksLimit:6}},
+              y:{ grid:{color:"rgba(36,48,71,.45)"}, ticks:{callback:(v)=>formatJPY(v)}}
+            }
+          }
+        });
+
+        similarCharts.push(ch);
+      });
+    }
+
+    function renderBrokerPurpose(){
+      brokerPurpose.innerHTML = "";
+
+      const purposes = [
+        {
+          tagClass: "good",
+          tag: "少額・1株から",
+          title: "まずは小さく始めたい人",
+          desc: "いきなり大金じゃなくてOK。少額で買える/積立しやすいところが安心。",
+          items: [
+            { name:"SBI証券（例）", note:"国内株・少額も入りやすい", cta:"口座開設（ダミー）" },
+            { name:"楽天証券（例）", note:"アプリが直感的で初心者向け", cta:"口座開設（ダミー）" }
+          ]
+        },
+        {
+          tagClass: "warn",
+          tag: "相談・アドバイス",
+          title: "誰かに相談しながらやりたい人",
+          desc: "分からない時に聞ける場所があると安心。対面/電話/チャットなど。",
+          items: [
+            { name:"対面系・相談窓口（例）", note:"初回は相談できる安心感", cta:"相談してみる（ダミー）" },
+            { name:"サポート強めのネット証券（例）", note:"チャット/FAQが充実", cta:"口座開設（ダミー）" }
+          ]
+        }
+      ];
+
+      purposes.forEach(p=>{
+        const card = document.createElement("div");
+        card.className = "purpose-card";
+        card.innerHTML = `
+          <div class="purpose-tag ${p.tagClass}">${p.tag}</div>
+          <div class="purpose-title">${p.title}</div>
+          <div class="purpose-desc">${p.desc}</div>
+          <div class="purpose-actions"></div>
+        `;
+        const actions = card.querySelector(".purpose-actions");
+
+        p.items.forEach(it=>{
+          const btn = document.createElement("button");
+          btn.className = "btn small";
+          btn.textContent = `${it.name}：${it.cta}`;
+          btn.title = it.note;
+          actions.appendChild(btn);
+        });
+
+        brokerPurpose.appendChild(card);
+      });
+    }
+
+    function renderDetail(){
+      const c = currentCompany;
+      if(!c) return;
+
+      siteNameEl.textContent = mockData.siteName;
+      companyNameEl.textContent = c.name;
+      tickerLineEl.textContent = `証券コード: ${c.ticker}`;
+      sectorLineEl.textContent = `業種: ${c.sector || "—"}`;
+
+      priceLineEl.innerHTML = `${formatJPY(c.price)} <small>円</small>`;
+
+      const up = c.change >= 0;
+      chgBadgeEl.className = "chg " + (up ? "up" : "down");
+      chgBadgeEl.textContent = `${up ? "▲" : "▼"} ${Math.abs(c.change)}（${Math.abs(c.changePct).toFixed(2)}%）`;
+
+      [...rangeSeg.querySelectorAll("button")].forEach(btn=>{
+        const r = btn.dataset.range;
+        btn.classList.toggle("active", r === currentRange);
+        btn.onclick = ()=>{
+          currentRange = r;
+          [...rangeSeg.querySelectorAll("button")].forEach(b=>b.classList.toggle("active", b.dataset.range === currentRange));
+          renderMainChart();
+        };
+      });
+
+      renderMainChart();
+      renderKpis();
+      renderSimilarStocks();
+      renderFinance();
+      renderBrokerPurpose();
+
+      const box = document.getElementById("valuationSummary");
+      if(box){
+        const r = overallValuation(c);
+        const g = growthOutlook(c);
+
+        box.innerHTML =
+          `<div style="font-weight:950; margin-bottom:8px;">${escapeHTML(r.label)}</div>` +
+          `<div class="muted" style="white-space:pre-line; line-height:1.7;">${escapeHTML(r.detail)}</div>` +
+          `<div style="height:12px;"></div>` +
+          `<div style="font-weight:950; margin-bottom:8px;">${escapeHTML(g.headline)}</div>` +
+          `<div class="muted" style="white-space:pre-line; line-height:1.7;">${escapeHTML(g.body)}</div>`;
+      }
+    }
+
+    /**********************
+     * Events + Routing
+     **********************/
+    homeSearchBtn.onclick = ()=>{
+      const c = findCompany(homeQuery.value);
+      if(!c){
+        alert("該当する銘柄が見つかりません（プロトタイプのためモック銘柄のみ）");
+        return;
+      }
+      goDetail(c);
+    };
+    homeQuery.addEventListener("keydown", (e)=>{ if(e.key === "Enter") homeSearchBtn.click(); });
+
+    goHomeBtn.onclick = ()=>{
+      location.hash = "#/";
+      showPage("home");
+      homeQuery.focus();
+    };
+    backBtn.onclick = ()=>{
+      location.hash = "#/";
+      showPage("home");
+    };
+
+    function syncRoute(){
+      const hash = location.hash || "#/";
+      if(hash === "#/" || hash === "#"){ showPage("home"); return; }
+      const m = hash.match(/^#\/detail\/(\d{4})$/);
+      if(m){
+        const c = mockData.companies.find(x => x.ticker === m[1]);
+        if(c){
+          currentCompany = c;
+          renderDetail();
+          showPage("detail");
+          return;
+        }
+      }
+      location.hash = "#/";
+      showPage("home");
+    }
+
+    document.getElementById("envPill").textContent = "Prototype / Mock Data";
+
+    // ✅ これでホームに候補が出る
+    renderHints();
+
+    syncRoute();
+    window.addEventListener("hashchange", syncRoute);
+  </script>
+</body>
+</html>
